@@ -1,4 +1,4 @@
-import { requireAccessUser } from './access'
+import { displayNameForUser, requireAccessUser } from './access'
 import { EditorialError, globalSettingEnabled, hasDb, normalizeSlug, writePage, type Env } from './d1'
 import { error, json } from './response'
 
@@ -60,7 +60,7 @@ export async function createRevision({ request, env, params }: RevisionContext) 
   if (!(await globalSettingEnabled(env, 'categories'))) payload.categories = []
 
   try {
-    const page = await writePage(env, slug, payload, user.email, user.name)
+    const page = await writePage(env, slug, payload, user.email, displayNameForUser(user))
     return json({ ok: true, page })
   } catch (exception) {
     const message = exception instanceof Error ? exception.message : 'Internal error'

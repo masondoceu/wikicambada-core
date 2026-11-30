@@ -68,10 +68,8 @@ navegador
 
 ## O que ele é
 
-- um motor de wiki orientado a Cloudflare
 - uma aplicação serverless sem servidor persistente próprio
 - um editor Markdown com recursos de wiki
-- uma base implementável e configurável
 - um projeto que pode ser atualizado sem sobrescrever a identidade da instalação
 - software livre distribuído sob GNU AGPL v3
 
@@ -118,6 +116,7 @@ navegador
 - armazenamento no R2
 - páginas de arquivo
 - galeria e visualizador de mídia
+- referências bibliográficas com links de citação e retorno
 
 ### Administração
 
@@ -132,6 +131,8 @@ navegador
 - backup integral de D1/R2 e restauração retomável
 - gerenciamento de templates
 - configurações globais de recursos
+
+O histórico de revisões usa o nome público definido no perfil editorial. Ele preserva nomes válidos registrados nas revisões anteriores e usa o perfil associado para recuperar atribuições genéricas antigas. Os créditos de sugestões preservam a atribuição ao colaborador. Nomes indisponíveis e dados de contato privados aparecem como créditos genéricos.
 
 ### Aparência
 
@@ -269,7 +270,7 @@ Variáveis relevantes:
 ```toml
 WIKI_SITE_NAME = "Minha Wiki"
 WIKI_SUPER_ADMIN_EMAIL = "admin@example.com"
-WIKI_CORE_VERSION = "v1.1.1"
+WIKI_CORE_VERSION = "v1.1.2"
 PUBLIC_BASE_URL = "https://wiki.example.com"
 ```
 
@@ -278,8 +279,6 @@ Os artigos públicos incluem uma URL canônica e metadados para mecanismos de bu
 O Core usa os bindings de Pages, D1 e R2 existentes no plano gratuito. A capacidade depende das cotas de requisições, CPU e armazenamento da Cloudflare e do conteúdo servido. Meça artigos longos e páginas com muitas predefinições no ambiente de destino antes de publicar. [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/)
 
 ## Atualizações
-
-A experiência de atualização fica no próprio setup, mas usa um módulo separado. Isso permite reutilizar o mesmo motor no modo gráfico, em linha de comando e futuramente em automações.
 
 O setup aceita um pacote ZIP local e:
 
@@ -306,9 +305,9 @@ Se o setup no Windows indicar um conflito com `README.md` ao atualizar de um pac
 node --input-type=module -e "import { readFileSync } from 'node:fs'; import { Project } from './src/setup/project.js'; import { updateFromBase64 } from './src/setup/updater.js'; const [wiki, zip, sha] = process.argv.slice(1); await updateFromBase64(new Project(wiki), readFileSync(zip, 'base64'), zip, sha)" -- "caminho/da/wiki-instalada" "caminho/do/core.zip" "SHA-256"
 ```
 
-A versão estável `1.1.1` usa o schema 17, assim como a `1.1.0-r2`. Após atualizar o Core, execute `npm ci` para instalar as dependências fixadas no novo lockfile.
+A versão `1.1.2` usa o schema 17, assim como a `1.1.1` e a `1.1.0-r2`. Após atualizar o Core, execute `npm ci` para instalar as dependências fixadas no lockfile.
 
-Para gerar uma distribuição genérica, use `node setup.js package --output wikicambada-core-1.1.1.zip`. O destino deve ser novo. O pacote inclui apenas o Core, configurações genéricas, migrations, testes, documentação e licença; não inclui os bindings, branding ou estado local da wiki. A verificação usa o mesmo mecanismo do atualizador. Os lançadores Unix recebem permissão de execução no ZIP. As bibliotecas TOML e ZIP estão incluídas em `src/setup/vendor.cjs`; ao alterá-las, regenere o bundle com `node src/scripts/build-setup-vendor.mjs`.
+Para gerar uma distribuição genérica, use `node setup.js package --output wikicambada-core-1.1.2.zip`. O destino deve ser novo. O pacote inclui apenas o Core, configurações genéricas, migrations, testes, documentação e licença; não inclui os bindings, branding ou estado local da wiki. A verificação usa o mesmo mecanismo do atualizador. Os lançadores Unix recebem permissão de execução no ZIP. As bibliotecas TOML e ZIP estão incluídas em `src/setup/vendor.cjs`; ao alterá-las, regenere o bundle com `node src/scripts/build-setup-vendor.mjs`.
 
 Os hashes do manifesto verificam integridade, mas não autenticam o autor. A API local de atualização aceita `expectedSha256` para conferir um hash do ZIP obtido por um canal confiável. O projeto ainda não define uma infraestrutura de assinatura de releases.
 

@@ -1,4 +1,4 @@
-import { configuredFeature, navLinkHtml, resolveSiteConfig } from '../../src/scripts/core/config.js'
+import { configuredFeature, initialAppearance, navLinkHtml, resolveSiteConfig } from '../../src/scripts/core/config.js'
 import { translate } from '../../src/scripts/core/i18n.js'
 import { escapeHtml, pageUrl } from '../../src/scripts/core/utils.js'
 import type { Env } from '../api/_lib/d1'
@@ -85,12 +85,7 @@ export async function renderReadDocument(
   const shell = await env.ASSETS?.fetch(new Request(path))
   if (!shell?.ok) throw new Error('public shell unavailable')
 
-  const theme = ['dark', 'oled', 'light'].includes(config.appearance.defaultTheme) ? config.appearance.defaultTheme : 'auto'
-  const accent = /^#[0-9a-f]{6}$/i.test(config.appearance.accentColor) ? config.appearance.accentColor : '#3366cc'
-  const font = (value: unknown) => typeof value === 'string' && /^[\p{L}\p{N} ,'"_-]+$/u.test(value) ? value : ''
-  const fonts = config.appearance.fonts || {}
-  const contentFont = ['Georgia, serif', "Georgia, 'Times New Roman', Times, serif"].includes(fonts.content) ? '' : font(fonts.content)
-  const style = `--site-accent:${accent};--site-font-interface:${font(fonts.interface) || 'system-ui, sans-serif'};--site-font-mono:${font(fonts.monospace) || 'monospace'}` + (contentFont ? `;--site-font-content:${contentFont}` : '')
+  const { theme, style } = initialAppearance(config.appearance)
   const brandingUrl = (value: unknown) => {
     const asset = publicUrl(value, url)
     if (!asset) return ''
@@ -163,5 +158,6 @@ export async function renderReadDocument(
       element.setAttribute('placeholder', t('shell.searchSite', { site: config.site.name }))
       if (page.mode === 'search') element.setAttribute('value', url.searchParams.get('q') || '')
     } })
+    .on('label[for="searchInput"]', { element: element => { element.setInnerContent(t('shell.searchSite', { site: config.site.name })) } })
   return rewriter.transform(response)
 }

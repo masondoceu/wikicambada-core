@@ -14,6 +14,7 @@ export const messages = {
   "Page not found": "página não encontrada",
   "Page unavailable on this installation": "página indisponível nesta instalação",
   "Missing slug": "slug ausente",
+  "Invalid public display name": "nome público inválido",
   "Invalid slug": "slug inválido",
   "D1 is not bound": "D1 ainda não foi ligado",
   "D1 is not bound on this installation": "D1 ainda não foi ligado nesta instalação",

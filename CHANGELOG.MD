@@ -1,5 +1,12 @@
 # Changelog do WikiCambada Core
 
+## v1.1.2 · Everywhere
+
+- Render bibliographic references in articles, previews and historical revisions, including references from templates and links that work without JavaScript.
+- Build system pages with the installation's public branding, navigation, appearance and interface language before JavaScript runs.
+- Attribute revisions to editorial profile names, preserve valid historical and suggestion credits, and keep private identities out of public attribution.
+- Keep database schema 17 and the existing migration inventory.
+
 ## v1.1.1 · Everywhere
 
 - Stabilize hybrid rendering for public reading, with shared Markdown rendering, canonical links and search metadata.

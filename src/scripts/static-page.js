@@ -1,23 +1,7 @@
-import { SITE_CONFIG, featureEnabled, loadGlobalSettings, loadSiteConfig } from './core/config.js'
+import { SITE_CONFIG, featureEnabled, loadGlobalSettings, loadSiteConfig, navLinkHtml } from './core/config.js'
 import { t } from './core/i18n.js'
 import { bootRandomIcon } from './random-icon.js'
 import { bootThemeControls } from './theme.js'
-
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-}
-
-function navLink(item) {
-  const rawHref = String(item?.href || '')
-  const href = rawHref.startsWith('/') && !rawHref.startsWith('//') || /^https?:\/\//i.test(rawHref) ? rawHref : '#'
-  const external = /^https?:\/\//i.test(href)
-  const attributes = external ? ' rel="noreferrer"' : ''
-  return `<a href="${escapeHtml(href)}"${attributes}>${escapeHtml(item?.label || href)}</a>`
-}
 
 function applyStaticNavigation() {
   const navs = [...document.querySelectorAll('.wiki-sidebar .side-nav:not(.settings-nav)')]
@@ -26,9 +10,9 @@ function applyStaticNavigation() {
     const nav = navs[index]
     if (!nav) return
     const heading = nav.querySelector('h2')?.outerHTML || ''
-    const items = (SITE_CONFIG.navigation?.[section] || []).filter(item => !item.feature || featureEnabled(item.feature))
-    nav.innerHTML = `${heading}${items.map(navLink).join('')}`
-    nav.hidden = !items.length
+    const links = (SITE_CONFIG.navigation?.[section] || []).map(item => navLinkHtml(item)).join('')
+    nav.innerHTML = `${heading}${links}`
+    nav.hidden = !links
   })
 }
 
@@ -60,9 +44,11 @@ function applyStaticLinks() {
 }
 
 export async function bootStaticPage() {
+  const initial = document.querySelector('#wiki-static')
+  await loadSiteConfig(initial ? JSON.parse(initial.textContent) : undefined)
   bootThemeControls()
-  await loadSiteConfig()
-  await loadGlobalSettings().catch(() => {})
+  await loadGlobalSettings(true).catch(() => {})
+  document.documentElement.lang = SITE_CONFIG.site.interfaceLanguage
   const titlePrefix = document.querySelector('[data-static-title]')?.textContent?.trim() || document.title.split('—')[0].trim()
   document.title = `${titlePrefix} — ${SITE_CONFIG.site.name || 'WikiCambada Core'}`
   document.querySelectorAll('[data-static-origin]').forEach(element => {

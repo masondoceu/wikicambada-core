@@ -1,5 +1,11 @@
 import { browserRenderRuntime, escapeHtml, normalizeKey, searchUrl, slugify, talkPageSlug, userPageSlug } from '../core/utils.js'
 
+const referenceLabel = String.raw`[^\s[\]:\^<>&]{1,128}`
+const referenceDefinition = new RegExp(String.raw`^ {0,3}\[\^(${referenceLabel})\]:[ \t]*(.*)$`)
+const referenceCitation = new RegExp(String.raw`(?<!\\)\[\^(${referenceLabel})\]`, 'g')
+const referenceMarker = '<!--wiki-references-->'
+const tocMarker = '<!--wiki-toc-->'
+
 export function createMarkdownRenderer(runtime) {
   const ui = (pt, en) => runtime.language() === 'en' ? en : pt
   const sameOrigin = url => url.origin === (runtime.origin || new URL(runtime.href).origin)
@@ -235,8 +241,8 @@ export function createMarkdownRenderer(runtime) {
         <div class="wiki-template-layout">
           ${cleanPosition !== 'top' ? media || symbol : symbol}
           <div class="wiki-template-content">
-            ${title ? `<div class="wiki-template-title">${inlineMarkdown(title)}</div>` : ''}
-            ${subtitle ? `<div class="wiki-template-subtitle">${inlineMarkdown(subtitle)}</div>` : ''}
+            ${title ? `<div class="wiki-template-title">${inlineMarkdown(title, options)}</div>` : ''}
+            ${subtitle ? `<div class="wiki-template-subtitle">${inlineMarkdown(subtitle, options)}</div>` : ''}
             <div class="wiki-template-body">${markdownToHtml(body, options)}</div>
             ${footer ? `<div class="wiki-template-footer">${markdownToHtml(footer, options)}</div>` : ''}
           </div>
@@ -374,8 +380,13 @@ export function createMarkdownRenderer(runtime) {
       return `<aside class="template-box">${escapeHtml(data.name)}: ${ui('limite de transclusão atingido', 'transclusion limit reached')}</aside>`
     }
     expansion.length += renderedSource.length
+    const templateOptions = {
+      ...options,
+      templateDepth: (options.templateDepth || 0) + 1,
+      referenceScope: options.references && { definitions: new Map(), parent: options.referenceScope }
+    }
     if (/^\s*:::/m.test(renderedSource) || /^\s*\{\{/m.test(renderedSource)) {
-      return markdownToHtml(renderedSource, { ...options, templateDepth: (options.templateDepth || 0) + 1 })
+      return markdownToHtml(renderedSource, templateOptions)
     }
 
     return renderWikiTemplateShell({
@@ -386,7 +397,7 @@ export function createMarkdownRenderer(runtime) {
       icon: templateValue(data, ['icone', 'ícone', 'icon'], template.icon || ''),
       imagePosition: templateValue(data, ['posicao', 'posição', 'imagePosition'], template.imagePosition || 'left'),
       accent: templateValue(data, ['cor', 'accent', 'accentColor'], template.accentColor || ''),
-      options
+      options: templateOptions
     })
   }
 
@@ -413,12 +424,12 @@ export function createMarkdownRenderer(runtime) {
 
     if (name === 'artigo principal' || name === 'principal' || name === 'main') {
       const links = data.args.map(item => `[[${item}]]`).join(', ')
-      return `<aside class="template-box template-main">Artigo principal: ${inlineMarkdown(links)}</aside>`
+      return `<aside class="template-box template-main">Artigo principal: ${inlineMarkdown(links, options)}</aside>`
     }
 
     if (name === 'ver tambem' || name === 'ver também' || name === 'seealso') {
       const links = data.args.map(item => `[[${item}]]`).join(' · ')
-      return `<aside class="template-box template-seealso">Ver também: ${inlineMarkdown(links)}</aside>`
+      return `<aside class="template-box template-seealso">Ver também: ${inlineMarkdown(links, options)}</aside>`
     }
 
     if (['candidato a exclusao', 'candidato à exclusão', 'eliminar', 'eliminacao', 'eliminação', 'delete', 'deletion'].includes(name)) {
@@ -555,9 +566,10 @@ export function createMarkdownRenderer(runtime) {
     })
   }
 
-  function inlineMarkdown(text) {
+  function inlineMarkdown(text, options) {
     const raw = String(text || '')
     if (!/[&`!\[*_~]/.test(raw)) return escapeHtml(raw)
+    if (options?.references && raw.includes('[^')) return renderInline(raw, options)
     const cached = inlineCache?.get(raw)
     if (cached !== undefined) return cached
     const html = renderInline(raw)
@@ -565,7 +577,7 @@ export function createMarkdownRenderer(runtime) {
     return html
   }
 
-  function renderInline(text) {
+  function renderInline(text, options) {
     const parts = []
     const protect = html => { const token = `@@WIKICAMBADA_INLINE_${parts.length}@@`; parts.push(html); return token }
     const protectToken = (token, render) => {
@@ -600,6 +612,12 @@ export function createMarkdownRenderer(runtime) {
       const href = decodeEntities(url)
       return `<a href="${escapeHtml(safeHref(href))}"${internalLinkAttributes(href)}>${escapeHtml(decodeEntities(label))}</a>`
     }))
+    if (options?.references) {
+      raw = raw.replace(referenceCitation, (_, label) => {
+        const index = options.references.citations.push({ label, scope: options.referenceScope }) - 1
+        return protect(`<!--wiki-citation:${index}-->`)
+      })
+    }
     let html = escapeHtml(decodeEntities(raw))
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/__([^_]+)__/g, '<u>$1</u>')
@@ -617,7 +635,7 @@ export function createMarkdownRenderer(runtime) {
 
     for (const line of lines) {
       const clean = line.trim()
-      const pair = clean.match(/^([^:]{1,48}):\s*(.*)$/)
+      const pair = clean.startsWith('[^') ? null : clean.match(/^([^:]{1,48}):\s*(.*)$/)
 
       if (readingMeta && clean === '---') {
         readingMeta = false
@@ -697,7 +715,7 @@ export function createMarkdownRenderer(runtime) {
     return images.filter(item => item?.src)
   }
 
-  function renderInfoboxImages(images, title) {
+  function renderInfoboxImages(images, title, options) {
     if (!images.length) return ''
     return images.map((item, index) => {
       const src = safeMediaSource(item.src)
@@ -707,7 +725,7 @@ export function createMarkdownRenderer(runtime) {
       return `
         <figure class="infobox-image">
           <img loading="lazy" decoding="async" src="${escapeHtml(src)}" alt="${escapeHtml(caption || label || 'imagem da infocaixa')}" ${mediaAttributes({ src, title: label || caption, caption })} />
-          ${caption ? `<figcaption class="infobox-caption">${inlineMarkdown(caption)}</figcaption>` : ''}
+          ${caption ? `<figcaption class="infobox-caption">${inlineMarkdown(caption, options)}</figcaption>` : ''}
         </figure>
       `
     }).join('')
@@ -727,7 +745,7 @@ export function createMarkdownRenderer(runtime) {
       .map(row => `
         <div class="infobox-row">
           <b>${escapeHtml(row.key)}</b>
-          <span>${inlineMarkdown(row.value)}</span>
+          <span>${inlineMarkdown(row.value, options)}</span>
         </div>
       `)
       .join('')
@@ -736,7 +754,7 @@ export function createMarkdownRenderer(runtime) {
       <aside class="infobox infobox-inline" aria-label="${ui('Infocaixa', 'Infobox')}">
         <div class="infobox-title">${escapeHtml(title)}</div>
         ${subtitle ? `<div class="infobox-subtitle">${escapeHtml(subtitle)}</div>` : ''}
-        ${renderInfoboxImages(images, title)}
+        ${renderInfoboxImages(images, title, options)}
         ${rows}
         ${data.body ? `<div class="infobox-note">${markdownToHtml(data.body, options)}</div>` : ''}
       </aside>
@@ -763,7 +781,7 @@ export function createMarkdownRenderer(runtime) {
     return `
       <figure class="wiki-quote">
         <blockquote>${markdownToHtml(data.body, options)}</blockquote>
-        ${cite ? `<figcaption>${inlineMarkdown(cite)}</figcaption>` : ''}
+        ${cite ? `<figcaption>${inlineMarkdown(cite, options)}</figcaption>` : ''}
       </figure>
     `
   }
@@ -1048,7 +1066,7 @@ export function createMarkdownRenderer(runtime) {
         return `
           <figure class="wiki-gallery-item">
             <div class="wiki-gallery-media">${media}</div>
-            ${caption || detailLink ? `<figcaption><span>${inlineMarkdown(caption)}</span>${detailLink}</figcaption>` : ''}
+            ${caption || detailLink ? `<figcaption><span>${inlineMarkdown(caption, options)}</span>${detailLink}</figcaption>` : ''}
           </figure>
         `
       })
@@ -1138,23 +1156,66 @@ export function createMarkdownRenderer(runtime) {
     return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim())
   }
 
-  function renderTable(lines) {
+  function renderTable(lines, options) {
     const header = tableCells(lines[0])
     const bodyRows = lines.slice(2).map(tableCells)
 
     return `
       <table>
-        <thead><tr>${header.map(cell => `<th>${inlineMarkdown(cell)}</th>`).join('')}</tr></thead>
-        <tbody>${bodyRows.map(row => `<tr>${row.map(cell => `<td>${inlineMarkdown(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
+        <thead><tr>${header.map(cell => `<th>${inlineMarkdown(cell, options)}</th>`).join('')}</tr></thead>
+        <tbody>${bodyRows.map(row => `<tr>${row.map(cell => `<td>${inlineMarkdown(cell, options)}</td>`).join('')}</tr>`).join('')}</tbody>
       </table>
     `
   }
 
+  function placeReferences(html, options, headings) {
+    const state = options.references
+    const entries = new Map()
+    if (state?.citations.length) html = html.replace(/<!--wiki-citation:(\d+)-->/g, (_, index) => {
+      const { label, scope } = state.citations[index]
+      let definition = scope
+      while (definition && !definition.definitions.has(label)) definition = definition.parent
+      if (!definition) return escapeHtml(`[^${label}]`)
+      const reference = definition.definitions.get(label)
+      if (!entries.has(reference)) entries.set(reference, { source: reference.source, number: entries.size + 1, occurrences: 0 })
+      const entry = entries.get(reference)
+      const id = `wiki:cite-${entry.number}-${++entry.occurrences}`
+      return `<sup class="wiki-citation" id="${id}"><a href="#wiki:ref-${entry.number}">[${entry.number}]</a></sup>`
+    })
+
+    let section = ''
+    if (entries.size) {
+      const id = 'wiki:references'
+      const title = (options.contentLanguage || runtime.config.site.language || runtime.language()) === 'en' ? 'References' : 'Referências'
+      const heading = state.manualHeading ? '' : `<h2 id="${id}">${title}</h2>`
+      if (!state.manualHeading) headings?.splice(state.headingIndex ?? headings.length, 0, { level: 2, id, title })
+      const items = [...entries.values()].map(({ source, number, occurrences }) => {
+        const body = markdownToHtml(source, { ...options, references: null, tocHtml: null, headingPrefix: `wiki:ref-${number}:`, headingCounts: new Map() })
+        const backlinks = Array.from({ length: occurrences }, (_, index) => {
+          const label = ui('Voltar à citação', 'Back to citation')
+          return `<a href="#wiki:cite-${number}-${index + 1}" aria-label="${label} ${number}${occurrences > 1 ? ` (${index + 1})` : ''}">↩${occurrences > 1 ? index + 1 : ''}</a>`
+        }).join(' ')
+        return `<li id="wiki:ref-${number}">${body} <span class="wiki-reference-backlinks">${backlinks}</span></li>`
+      })
+      section = `${heading}<ol class="wiki-references">${items.join('')}</ol>`
+    }
+    if (state?.placed) html = html.replace(referenceMarker, () => section)
+    else html += section
+    return headings ? html.replace(tocMarker, () => options.tocHtml(headings)) : html
+  }
+
   function markdownToHtml(markdown, options = {}) {
-    options = { expansion: { count: 0, length: 0 }, ...options }
-    const lines = normalizeEscapedBlockNewlines(markdown).split('\n')
+    const top = !options.expansion
+    const source = normalizeEscapedBlockNewlines(markdown)
+    if (top) {
+      const references = source.includes('[^') || source.includes('__REFERENCES__') || source.includes('{{')
+        ? { citations: [], definitions: new Map() } : null
+      options = { ...options, expansion: { count: 0, length: 0 }, references, referenceScope: references && { definitions: new Map() } }
+    }
+    const lines = source.split('\n')
     const html = []
-    const headingCounts = new Map()
+    const headingCounts = options.headingCounts || new Map()
+    const headings = top && typeof options.tocHtml === 'function' ? [] : null
     let list = null
     let paragraph = []
     let quote = []
@@ -1162,19 +1223,19 @@ export function createMarkdownRenderer(runtime) {
 
     const flushParagraph = () => {
       if (!paragraph.length) return
-      html.push(`<p>${inlineMarkdown(paragraph.join(' '))}</p>`)
+      html.push(`<p>${inlineMarkdown(paragraph.join(' '), options)}</p>`)
       paragraph = []
     }
 
     const flushQuote = () => {
       if (!quote.length) return
-      html.push(`<blockquote>${inlineMarkdown(quote.join(' '))}</blockquote>`)
+      html.push(`<blockquote>${inlineMarkdown(quote.join(' '), options)}</blockquote>`)
       quote = []
     }
 
     const flushList = () => {
       if (!list) return
-      html.push(`<${list.type}>${list.items.map(item => `<li>${inlineMarkdown(item)}</li>`).join('')}</${list.type}>`)
+      html.push(`<${list.type}>${list.items.map(item => `<li>${inlineMarkdown(item, options)}</li>`).join('')}</${list.type}>`)
       list = null
     }
 
@@ -1187,9 +1248,49 @@ export function createMarkdownRenderer(runtime) {
         flushParagraph()
         flushQuote()
         flushList()
-        if (clean === '__TOC__' && options.tocHtml && !tocInserted) {
-          html.push(options.tocHtml)
+        if (clean === '__TOC__' && top && options.tocHtml && !tocInserted) {
+          html.push(headings ? tocMarker : options.tocHtml)
           tocInserted = true
+        }
+        continue
+      }
+
+      if (clean === '__REFERENCES__' && options.references) {
+        flushParagraph()
+        flushQuote()
+        flushList()
+        if (top && !options.references.placed) {
+          options.references.manualHeading = /^<h[234]\b/.test(html.at(-1) || '')
+          options.references.headingIndex = headings?.length
+          options.references.placed = true
+          html.push(referenceMarker)
+        }
+        continue
+      }
+
+      const definition = options.references && clean.startsWith('[^') && rawLine.match(referenceDefinition)
+      if (definition) {
+        flushParagraph()
+        flushQuote()
+        flushList()
+        const body = [definition[2]]
+        let blanks = 0
+        for (let next = i + 1; next < lines.length; next++) {
+          if (!lines[next].trim()) { blanks++; continue }
+          if (!/^(?: {4}|\t)/.test(lines[next])) break
+          if (blanks) body.push('\n'.repeat(blanks - 1))
+          blanks = 0
+          body.push(lines[next].replace(/^(?: {4}|\t)/, ''))
+          i = next
+        }
+        const value = body.join('\n').trim()
+        const label = definition[1]
+        if (value && !options.referenceScope.definitions.has(label)) {
+          const definitions = options.references.definitions
+          if (!definitions.has(label)) definitions.set(label, new Map())
+          const sources = definitions.get(label)
+          if (!sources.has(value)) sources.set(value, { source: value })
+          options.referenceScope.definitions.set(label, sources.get(value))
         }
         continue
       }
@@ -1217,14 +1318,15 @@ export function createMarkdownRenderer(runtime) {
         continue
       }
 
-      if (clean.startsWith('```')) {
+      const fence = clean.match(/^(`{3,}|~{3,})/)
+      if (fence) {
         flushParagraph()
         flushQuote()
         flushList()
 
         const code = []
         i += 1
-        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        while (i < lines.length && !lines[i].trim().startsWith(fence[1])) {
           code.push(lines[i])
           i += 1
         }
@@ -1263,7 +1365,7 @@ export function createMarkdownRenderer(runtime) {
         }
         i -= 1
 
-        html.push(renderTable(table))
+        html.push(renderTable(table, options))
         continue
       }
 
@@ -1280,8 +1382,9 @@ export function createMarkdownRenderer(runtime) {
         flushQuote()
         flushList()
         const level = heading[1].length
-        const id = headingIdFromText(heading[2], headingCounts)
-        html.push(`<h${level} id="${escapeHtml(id)}"><a class="section-anchor" href="#${escapeHtml(id)}" aria-label="${ui('Link para esta seção', 'Link to this section')}">§</a>${inlineMarkdown(heading[2])}</h${level}>`)
+        const id = (options.headingPrefix || '') + headingIdFromText(heading[2], headingCounts)
+        headings?.push({ level, id, title: cleanHeadingText(heading[2].replace(referenceCitation, '')) })
+        html.push(`<h${level} id="${escapeHtml(id)}"><a class="section-anchor" href="#${escapeHtml(id)}" aria-label="${ui('Link para esta seção', 'Link to this section')}">§</a>${inlineMarkdown(heading[2], options)}</h${level}>`)
         continue
       }
 
@@ -1311,7 +1414,8 @@ export function createMarkdownRenderer(runtime) {
     flushParagraph()
     flushQuote()
     flushList()
-    return html.join('')
+    const output = html.join('')
+    return top && (options.references || headings) ? placeReferences(output, options, headings) : output
   }
 
   return { extractHeadings, inlineMarkdown, markdownToHtml }

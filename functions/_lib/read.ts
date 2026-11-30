@@ -13,14 +13,18 @@ function editorialDescription(markdown: string) {
   const blocks = markdown.replaceAll('\r', '').split('\n')
   let component = false
   let code = false
+  let reference = false
   const prose: string[] = []
   for (const line of blocks) {
     const text = line.trim()
     if (/^```|^~~~/.test(text)) { code = !code; continue }
     if (text.startsWith(':::')) { component = text !== ':::'; continue }
+    if (/^ {0,3}\[\^[^\]\s]+\]:/.test(line)) { reference = true; continue }
+    if (reference && (!text || /^(?: {4}|\t)/.test(line))) continue
+    reference = false
     if (component || code || !text || /^(?:#|\||__\w+__|\{\{|!\[)/.test(text)) continue
     const plain = text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, link, label) => label || link)
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\{\{.*?\}\}|[*_`]/g, '')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[\^[^\]\s]+\]|\{\{.*?\}\}|[*_`]/g, '')
       .replace(/^[-+>\s]+/, '').replace(/\s+/g, ' ').trim()
     if (plain) prose.push(plain)
     if (prose.join(' ').length >= 160) break

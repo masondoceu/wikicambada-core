@@ -23,9 +23,9 @@ test('Compiled Functions integrate routing, Access, conflicts, media and feature
     const html = await readFile('index.html', 'utf8')
     const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])
     const jwk = { ...await crypto.subtle.exportKey('jwk', keys.publicKey), kid: 'integration' }
-    async function token(email) {
+    async function token(email, name) {
       const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
-      const signed = `${encode({ alg: 'RS256', kid: 'integration' })}.${encode({ email, aud: ['test'], iss: 'https://test.cloudflareaccess.com', exp: Math.floor(Date.now() / 1000) + 600 })}`
+      const signed = `${encode({ alg: 'RS256', kid: 'integration' })}.${encode({ email, name, aud: ['test'], iss: 'https://test.cloudflareaccess.com', exp: Math.floor(Date.now() / 1000) + 600 })}`
       return `${signed}.${Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', keys.privateKey, new TextEncoder().encode(signed))).toString('base64url')}`
     }
     const bindings = { ACCESS_TEAM_DOMAIN: 'https://test.cloudflareaccess.com', ACCESS_AUD: 'test', ACCESS_STRICT: 'true', WIKI_SUPER_ADMIN_EMAIL: 'owner@example.com', WIKI_ACCESS_MODE: 'public' }
@@ -48,7 +48,7 @@ test('Compiled Functions integrate routing, Access, conflicts, media and feature
     let DB = await mf.getD1Database('DB')
     for (const migration of migrationStatements()) await DB.batch(migration.map(sql => DB.prepare(sql)))
     const editor = await token('editor@example.com')
-    const owner = await token('owner@example.com')
+    const owner = await token('owner@example.com', 'Private session identity')
     const request = async (path, jwt, body, method = 'POST') => {
       const headers = { 'x-wiki-request': '1', ...(jwt ? { 'cf-access-jwt-assertion': jwt } : {}), 'content-type': 'application/json' }
       let payload = body === undefined ? undefined : JSON.stringify(body)
@@ -61,7 +61,11 @@ test('Compiled Functions integrate routing, Access, conflicts, media and feature
     }
     const shell = await mf.dispatchFetch('https://wiki.example.com/wiki/alpha')
     assert.equal(shell.status, 404)
-    assert.match(await shell.text(), /Page not found/)
+    const missingDocument = await shell.text()
+    assert.match(missingDocument, /<title>Page not found - Fixture &lt;\/script&gt; &amp; Wiki<\/title>/)
+    assert.match(missingDocument, /Fixture home/)
+    const searchPlaceholder = missingDocument.match(/placeholder="(Search Fixture [^"]+)"/)?.[1]
+    assert.equal(searchPlaceholder?.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'), 'Search Fixture </script> & Wiki')
     for (const [language, expected] of [[null, 'página não encontrada'], ['pt-BR', 'página não encontrada'], ['en', 'Page not found']]) {
       const missing = await mf.dispatchFetch('https://wiki.example.com/api/pages/alpha', { headers: language ? { 'x-wiki-language': language } : {} })
       assert.equal(missing.status, 404)
@@ -81,7 +85,10 @@ test('Compiled Functions integrate routing, Access, conflicts, media and feature
       const template = await request('/api/secure/admin/templates', owner, { slug, title: slug, minRole, call: `{{${slug}}}`, renderMarkdown: `**${text}**` })
       assert.equal(template.status, 200, await template.clone().text())
     }
-    const input = { title: 'Alpha', content: 'Editorial **prose**.\n\n__TOC__\n\n## A section\n\n[[Alpha#a-section|Jump]]\n\n:::infobox\nTitle: Example infobox\n::: \n\n![Caption](/src/media/branding/figure.png)\n\n<article>Literal HTML</article>\n\n{{public-card}}\n\n{{restricted-card}}', categories: ['Examples'], aliases: ['Alpha alias'], redirectRules: [{ fromSlug: 'alpha-redirect', fragment: 'a-section' }], summary: 'created', expectedRevisionId: null }
+    const publishedTemplates = await (await mf.dispatchFetch('https://wiki.example.com/api/templates')).json()
+    assert.equal(publishedTemplates.find(template => template.slug === 'public-card').createdByEmail, '')
+    assert.doesNotMatch(JSON.stringify(publishedTemplates), /owner@example\.com|restricted-card/)
+    const input = { title: 'Alpha', content: 'Editorial **prose**.[^alpha]\n\n__TOC__\n\n## A section\n\n[[Alpha#a-section|Jump]]\n\n:::infobox\nTitle: Example infobox\n::: \n\n![Caption](/src/media/branding/figure.png)\n\n<article>Literal HTML</article>\n\n{{public-card}}\n\n{{restricted-card}}\n\n[^alpha]: Alpha bibliographic source', categories: ['Examples'], aliases: ['Alpha alias'], redirectRules: [{ fromSlug: 'alpha-redirect', fragment: 'a-section' }], summary: 'created', expectedRevisionId: null }
     const first = await (await request('/api/secure/pages/alpha/revisions', editor, input)).json()
     assert.equal(first.ok, true, JSON.stringify(first))
     const read = path => mf.dispatchFetch('https://wiki.example.com' + path, { redirect: 'manual' })
@@ -106,6 +113,9 @@ test('Compiled Functions integrate routing, Access, conflicts, media and feature
     assert.match(document, /href="\/wiki\/alpha#a-section"/)
     assert.match(document, /id="a-section"/)
     assert.match(document, /class="article-toc"/)
+    assert.match(document, /href="#wiki:references">References<\/a>/)
+    assert.match(document, /id="wiki:cite-1-1"><a href="#wiki:ref-1">\[1\]<\/a>/)
+    assert.match(document, /id="wiki:ref-1"><p>Alpha bibliographic source[\s\S]*href="#wiki:cite-1-1"/)
     assert.match(document, /Example infobox/)
     assert.match(document, /&lt;article&gt;Literal HTML&lt;\/article&gt;/)
     assert.match(document, /Fixture home/)
@@ -192,6 +202,31 @@ test('Compiled Functions integrate routing, Access, conflicts, media and feature
       assert.equal(added.status, 200, await added.clone().text())
     }
     for (const path of ['/talk/alpha', '/usuario/alpha']) assert.match(await (await read(path)).text(), /Namespace body/)
+    await DB.prepare("DELETE FROM global_settings WHERE setting_key = 'pageHistory'").run()
+    const invalidName = await request('/api/secure/profile', owner, { displayName: 'owner@example.com' })
+    assert.equal(invalidName.status, 400)
+    assert.equal((await request('/api/secure/profile', owner, { displayName: 'Public editor' })).status, 200)
+    const initial = await request('/api/revisions/usuario/alpha?revision=1', owner, undefined, 'GET')
+    assert.equal((await initial.json()).authorName, 'Public editor')
+    const attribution = { ...input, title: 'Attribution', categories: [], aliases: [], redirectRules: [] }
+    const created = await (await request('/api/secure/pages/attribution/revisions', owner, attribution)).json()
+    assert.equal(created.ok, true, JSON.stringify(created))
+    assert.equal((await (await read('/api/revisions/attribution?revision=1')).json()).authorName, 'Public editor')
+    assert.equal((await request('/api/secure/profile', owner, { displayName: 'Current public name' })).status, 200)
+    const restoredArticle = await (await request('/api/secure/revisions/attribution', owner, { action: 'restore', revisionNumber: 1, summary: 'restore', expectedRevisionId: created.page.currentRevisionId })).json()
+    assert.equal(restoredArticle.ok, true, JSON.stringify(restoredArticle))
+    assert.deepEqual((await (await read('/api/revisions/attribution')).json()).revisions.map(revision => revision.authorName), ['Current public name', 'Public editor'])
+    const proposal = await (await request('/api/proposals/attribution', null, { ...attribution, contact: 'Public contributor', summary: 'proposal' })).json()
+    assert.equal(proposal.ok, true, JSON.stringify(proposal))
+    const approval = await request(`/api/admin/proposals/${proposal.proposal.id}`, owner, { action: 'approve', creditMode: 'contact', expectedRevisionId: restoredArticle.page.currentRevisionId })
+    assert.equal(approval.status, 200, await approval.clone().text())
+    assert.equal((await (await read('/api/revisions/attribution?revision=3')).json()).authorName, 'Current public name (Sugerido por Public contributor)')
+    for (const path of ['/api/revisions/attribution', '/api/revisions/attribution?revision=3', '/api/pages/attribution', '/history/attribution', '/history/attribution?revision=3']) {
+      const body = await (await read(path)).text()
+      assert.match(body, /Current public name \((?:Suggested by|Sugerido por) Public contributor\)/)
+      assert.doesNotMatch(body, /owner@example\.com|Private session identity|authorEmail|profileId/)
+    }
+    await DB.prepare("INSERT INTO global_settings VALUES ('pageHistory','false','now','owner@example.com')").run()
     assert.equal((await read('/discussao/alpha')).headers.get('location'), '/talk/alpha')
     await DB.prepare("INSERT INTO global_settings VALUES ('talkPages','false','now','owner@example.com')").run()
     await DB.prepare("UPDATE pages SET status='deleted' WHERE slug='deleted-example'").run()

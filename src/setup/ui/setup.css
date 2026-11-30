@@ -26,9 +26,7 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 button, input, select, textarea { font: inherit; }
 .setup-header { min-height: 74px; display: flex; align-items: center; gap: 14px; padding: 12px 28px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .setup-header img { width: 58px; height: 46px; object-fit: contain; }
-.setup-header div { display: grid; gap: 2px; }
 .setup-header strong { font-size: 1.25rem; }
-.setup-header span { color: var(--muted); }
 .setup-shell { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: calc(100vh - 74px); }
 .setup-progress { padding: 34px 24px; border-right: 1px solid var(--border); }
 .setup-progress ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }

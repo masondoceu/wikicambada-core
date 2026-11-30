@@ -1,3 +1,5 @@
+import { publicName, revisionAttribution, suggestionCredit } from './public-author'
+
 export type Env = {
   DB?: D1Database
   WIKI_BUCKET?: R2Bucket
@@ -405,7 +407,7 @@ function pageRowToListItem(row: any, aliases: any[] = [], redirects: string[] = 
 export async function publicUploadMetadata(env: Env, file: NonNullable<Awaited<ReturnType<typeof readUpload>>>) {
   const { uploadedByEmail, deletedByEmail, r2Key, ...publicFile } = file
   const profile = uploadedByEmail ? await env.DB!.prepare('SELECT display_name FROM editor_profiles WHERE email = ?').bind(uploadedByEmail).first<{ display_name: string }>() : null
-  return { ...publicFile, uploadedByName: profile?.display_name || 'editor' }
+  return { ...publicFile, uploadedByName: publicName(profile?.display_name, [uploadedByEmail]) || 'editor' }
 }
 
 function normalizeEscapedBlockNewlines(value: string) {
@@ -549,22 +551,32 @@ async function readPageCategories(env: Env, pageId: string) {
   return (rows.results || []).map((row: any) => row.name)
 }
 
+const revisionAuthorColumns = `revisions.author_name AS storedName, revisions.author_email AS authorEmail,
+  editor_profiles.display_name AS profileName, editor_profiles.id AS profileId`
+const revisionAuthorJoin = `LEFT JOIN editor_profiles ON editor_profiles.email = COALESCE(
+  (SELECT email FROM editor_profiles WHERE email = revisions.author_email),
+  (SELECT email FROM editor_profiles WHERE email = lower(trim(revisions.author_email))),
+  (SELECT MIN(email) FROM editor_profiles WHERE email = trim(revisions.author_email) COLLATE NOCASE HAVING COUNT(*) = 1))`
+
+function publicRevisionSummary({ storedName, authorEmail, profileName, profileId, ...revision }: any) {
+  return { ...revision, ...revisionAttribution(storedName, profileName, authorEmail, profileId) }
+}
+
 async function readPageRevisionSummaries(env: Env, pageId: string) {
   const rows = await env.DB!.prepare(`
     SELECT
-      id,
+      revisions.id,
       revision_number AS revisionNumber,
-      COALESCE(author_name, 'editor') AS author,
-      author_name AS authorName,
+      ${revisionAuthorColumns},
       summary,
-      created_at AS createdAt
-    FROM revisions
+      revisions.created_at AS createdAt
+    FROM revisions ${revisionAuthorJoin}
     WHERE page_id = ?
     ORDER BY revision_number DESC
     LIMIT 100
   `).bind(pageId).all()
 
-  return rows.results || []
+  return (rows.results || []).map(publicRevisionSummary)
 }
 
 async function hydratePage(env: Env, page: any, source: { resolvedFrom?: string; resolvedBy?: 'alias' | 'redirect'; resolvedTitle?: string | null; resolvedFragment?: string; redirectRules?: Array<{ fromSlug: string; fragment: string }> } = {}, includeRevisions = true) {
@@ -1044,6 +1056,7 @@ function validatePageInput(input: PageInput, options: { requireSummary?: boolean
 }
 
 export async function writePage(env: Env, slug: string, input: PageInput, authorEmail: string, authorName: string | null = null, approval?: { id: string, reviewerName: string, creditMode: string }) {
+  if (!approval) authorName = publicName(authorName, [authorEmail])
   if (!env.DB) throw new EditorialError('Storage unavailable', 503)
   const statements: D1PreparedStatement[] = []
 
@@ -1244,13 +1257,11 @@ export async function listPageRevisions(env: Env, slug: string, options: PageRea
     SELECT
       revisions.id,
       revisions.revision_number AS revisionNumber,
-      COALESCE(NULLIF(editor_profiles.display_name, ''), revisions.author_name, 'editor') AS author,
-      COALESCE(NULLIF(editor_profiles.display_name, ''), revisions.author_name) AS authorName,
+      ${revisionAuthorColumns},
       revisions.summary,
       revisions.created_at AS createdAt,
       CASE WHEN revisions.id = ? THEN 1 ELSE 0 END AS isCurrent
-    FROM revisions
-    LEFT JOIN editor_profiles ON lower(editor_profiles.email) = lower(revisions.author_email)
+    FROM revisions ${revisionAuthorJoin}
     WHERE revisions.page_id = ?
     ORDER BY revisions.revision_number DESC
     LIMIT 100 OFFSET ?
@@ -1263,7 +1274,7 @@ export async function listPageRevisions(env: Env, slug: string, options: PageRea
       title: page.title,
       currentRevisionId: page.currentRevisionId
     },
-    revisions: rows.results || [],
+    revisions: (rows.results || []).map(publicRevisionSummary),
     total: Number(count?.total || 0),
     offset,
     nextOffset: offset + rows.results.length < Number(count?.total || 0) ? offset + rows.results.length : null
@@ -1281,19 +1292,18 @@ export async function readPageRevision(env: Env, slug: string, revisionNumber: s
   const revision = hasFullRevisionMetadata(revisionColumns)
     ? await env.DB.prepare(`
       SELECT
-        id,
+        revisions.id,
         page_id,
         revision_number AS revisionNumber,
-        COALESCE(author_name, 'editor') AS author,
-        COALESCE((SELECT NULLIF(editor_profiles.display_name, '') FROM editor_profiles WHERE lower(editor_profiles.email) = lower(revisions.author_email) LIMIT 1), revisions.author_name) AS authorName,
+        ${revisionAuthorColumns},
         COALESCE(title, ?) AS title,
         CASE WHEN title IS NULL THEN COALESCE(subtitle, ?) ELSE COALESCE(subtitle, '') END AS subtitle,
         categories_json AS categoriesJson,
         content_markdown AS content,
         summary,
-        created_at AS createdAt,
-        CASE WHEN id = ? THEN 1 ELSE 0 END AS isCurrent
-      FROM revisions
+        revisions.created_at AS createdAt,
+        CASE WHEN revisions.id = ? THEN 1 ELSE 0 END AS isCurrent
+      FROM revisions ${revisionAuthorJoin}
       WHERE page_id = ? AND revision_number = ?
     `).bind(
       page.title,
@@ -1304,19 +1314,18 @@ export async function readPageRevision(env: Env, slug: string, revisionNumber: s
     ).first()
     : await env.DB.prepare(`
       SELECT
-        id,
+        revisions.id,
         page_id,
         revision_number AS revisionNumber,
-        COALESCE(author_name, 'editor') AS author,
-        COALESCE((SELECT NULLIF(editor_profiles.display_name, '') FROM editor_profiles WHERE lower(editor_profiles.email) = lower(revisions.author_email) LIMIT 1), revisions.author_name) AS authorName,
+        ${revisionAuthorColumns},
         ? AS title,
         ? AS subtitle,
         NULL AS categoriesJson,
         content_markdown AS content,
         summary,
-        created_at AS createdAt,
-        CASE WHEN id = ? THEN 1 ELSE 0 END AS isCurrent
-      FROM revisions
+        revisions.created_at AS createdAt,
+        CASE WHEN revisions.id = ? THEN 1 ELSE 0 END AS isCurrent
+      FROM revisions ${revisionAuthorJoin}
       WHERE page_id = ? AND revision_number = ?
     `).bind(
       page.title,
@@ -1336,8 +1345,7 @@ export async function readPageRevision(env: Env, slug: string, revisionNumber: s
     pageId: (revision as any).page_id,
     pageSlug: page.slug,
     revisionNumber: (revision as any).revisionNumber,
-    author: (revision as any).author,
-    authorName: (revision as any).authorName || null,
+    ...revisionAttribution((revision as any).storedName, (revision as any).profileName, (revision as any).authorEmail, (revision as any).profileId),
     title: (revision as any).title,
     subtitle: (revision as any).subtitle || '',
     content: (revision as any).content || '',
@@ -2059,14 +2067,9 @@ export async function approveEditProposal(env: Env, id: string, reviewerEmail: s
   if (!proposal || proposal.status !== 'pending') return null
 
   const cleanMode = ['contact', 'ip', 'anonymous'].includes(String(creditMode || '')) ? String(creditMode) : 'contact'
-  const profile: any = env.DB ? await env.DB.prepare('SELECT display_name FROM editor_profiles WHERE email = ?').bind(reviewerEmail).first() : null
-  const baseName = String(profile?.display_name || reviewerName || 'editor').trim() || 'editor'
-  const suggestedBy = cleanMode === 'anonymous'
-    ? 'um anônimo'
-    : cleanMode === 'ip'
-      ? proposal.reporterIp || 'IP não informado'
-      : proposal.contact || proposal.reporterIp || 'um anônimo'
-  const revisionAuthorName = `${baseName} (Sugerido por ${suggestedBy})`
+  const baseName = publicName(reviewerName, [reviewerEmail])
+  const suggestedBy = cleanMode === 'contact' ? publicName(proposal.contact, [reviewerEmail, proposal.reporterIp]) : null
+  const revisionAuthorName = suggestionCredit(baseName, suggestedBy)
 
   const page = await writePage(env, proposal.pageSlug, {
     expectedRevisionId: expectedRevisionId === undefined ? proposal.currentRevisionId : expectedRevisionId,
@@ -2075,7 +2078,7 @@ export async function approveEditProposal(env: Env, id: string, reviewerEmail: s
     content: proposal.content,
     categories: proposal.categories,
     summary: proposal.summary || 'proposta de edição aprovada'
-  }, reviewerEmail, revisionAuthorName, { id, reviewerName: baseName, creditMode: cleanMode })
+  }, reviewerEmail, revisionAuthorName, { id, reviewerName: baseName || 'editor', creditMode: cleanMode })
 
   return { proposal: { ...proposal, status: 'approved' }, page }
 }
@@ -2515,7 +2518,7 @@ function rowsFromSeedPayload(payload: any) {
   return []
 }
 
-export async function importSeed(env: Env, payload: any, authorEmail: string) {
+export async function importSeed(env: Env, payload: any, authorEmail: string, authorName: string | null = null) {
   if (!env.DB) return null
   const sourceRows = rowsFromSeedPayload(payload)
   if (!sourceRows.length) throw new EditorialError('No valid pages to import', 400)
@@ -2536,7 +2539,7 @@ export async function importSeed(env: Env, payload: any, authorEmail: string) {
         redirects: Array.isArray(row.redirects) ? row.redirects : [],
         ...(Array.isArray(row.redirectRules) ? { redirectRules: row.redirectRules } : {}),
         summary: String(row.summary || 'importado de seed')
-      }, authorEmail, null)
+      }, authorEmail, authorName)
       imported.push({ slug: page?.slug || slug, title: page?.title || row.title })
     } catch (error) {
       failed.push({ slug: row.slug || row.title || 'sem-slug', error: error instanceof EditorialError ? error.message : 'Temporary storage failure' })
@@ -3399,6 +3402,7 @@ export async function updateOwnEditorProfile(env: Env, email: string, input: { d
   if (!profile || !env.DB) return null
   const now = new Date().toISOString()
   const displayName = String(input.displayName || '').trim().slice(0, 80)
+  if (displayName && !publicName(displayName, [profile.email, profile.id])) throw new EditorialError('Invalid public display name', 400)
   const row = await env.DB.prepare("UPDATE editor_profiles SET display_name = ?, updated_at = ? WHERE email = ? AND status = 'active' RETURNING *")
     .bind(displayName || null, now, profile.email)
     .first()
@@ -3437,6 +3441,7 @@ export async function updateEditorUser(env: Env, actorEmail: string, input: { em
 
   const status = input.status === 'disabled' ? 'disabled' : 'active'
   const displayName = String(input.displayName ?? target.displayName ?? '').trim().slice(0, 80)
+  if (displayName && displayName !== target.displayName && !publicName(displayName, [email, existing?.id])) throw new EditorialError('Invalid public display name', 400)
   const now = new Date().toISOString()
 
   const guardId = crypto.randomUUID()
@@ -3570,7 +3575,7 @@ export async function getSystemStatus(env: Env) {
   const cacheVersion = await getSetting(env, 'cache_version', { value: 0, updatedAt: null })
   const reloadVersion = await getSetting(env, 'reload_version', { value: 0, updatedAt: null })
   const publicVersion = (value: any) => ({ value: Number(value?.value || 0), updatedAt: value?.updatedAt || null })
-  return { cacheVersion: publicVersion(cacheVersion), reloadVersion: publicVersion(reloadVersion), coreVersion: env.WIKI_CORE_VERSION || 'v1.1.1' }
+  return { cacheVersion: publicVersion(cacheVersion), reloadVersion: publicVersion(reloadVersion), coreVersion: env.WIKI_CORE_VERSION || 'v1.1.2' }
 }
 
 export async function forceSystemRefresh(env: Env, mode: 'cache' | 'reload', authorEmail: string) {

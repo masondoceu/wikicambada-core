@@ -65,7 +65,7 @@ export let SITE_CONFIG = structuredClone(DEFAULT_SITE_CONFIG)
 export let HOME_SLUG = SITE_CONFIG.site.homeSlug
 export let SLOGAN = SITE_CONFIG.site.tagline
 export let SITE_NAME = SITE_CONFIG.site.name
-export let APP_VERSION = 'v1.1.1'
+export let APP_VERSION = 'v1.1.2'
 export let DEFAULT_RANDOM_SLUGS = [HOME_SLUG]
 export let GLOBAL_SETTINGS = structuredClone(DEFAULT_SITE_CONFIG.features)
 
@@ -99,6 +99,16 @@ export function featureEnabled(path, fallback = true) {
 
 export function resolveSiteConfig(config) {
   return mergeObject(DEFAULT_SITE_CONFIG, config)
+}
+
+export function initialAppearance(appearance) {
+  const theme = ['dark', 'oled', 'light'].includes(appearance.defaultTheme) ? appearance.defaultTheme : 'auto'
+  const accent = /^#[0-9a-f]{6}$/i.test(appearance.accentColor) ? appearance.accentColor : '#3366cc'
+  const font = value => typeof value === 'string' && /^[\p{L}\p{N} ,'"_-]+$/u.test(value) ? value : ''
+  const fonts = appearance.fonts || {}
+  const contentFont = ['Georgia, serif', "Georgia, 'Times New Roman', Times, serif"].includes(fonts.content) ? '' : font(fonts.content)
+  const style = `--site-accent:${accent};--site-font-interface:${font(fonts.interface) || 'system-ui, sans-serif'};--site-font-mono:${font(fonts.monospace) || 'monospace'}` + (contentFont ? `;--site-font-content:${contentFont}` : '')
+  return { theme, style }
 }
 
 export function navLinkHtml(item, enabled = featureEnabled) {
@@ -206,12 +216,12 @@ export async function loadSiteConfig(initial) {
   return SITE_CONFIG
 }
 
-export async function loadGlobalSettings() {
+export async function loadGlobalSettings(preserveTitle = false) {
   const response = await fetch('/api/settings', { headers: { accept: 'application/json', 'x-wiki-language': SITE_CONFIG.site.interfaceLanguage }, cache: 'no-store' })
   if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status })
   const data = await response.json()
   if (!data?.settings || typeof data.settings !== 'object') throw new Error('Invalid settings API response')
   GLOBAL_SETTINGS = mergeObject(SITE_CONFIG.features || {}, data.settings)
-  applySiteConfigToDocument()
+  applySiteConfigToDocument(preserveTitle)
   return GLOBAL_SETTINGS
 }

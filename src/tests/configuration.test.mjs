@@ -7,7 +7,7 @@ import { adminSettingsHtml, fatalErrorHtml, footerHtml, historyHtml, searchHtml,
 test('The version page shows the product and version without implementation details', () => {
   const html = versionPageHtml()
   assert.match(html, /WikiCambada Core/)
-  assert.match(html, /v1\.1\.1<\/span>/)
+  assert.match(html, /v1\.1\.2<\/span>/)
   assert.doesNotMatch(html, /MediaWiki|Parsoid|Especial:Version|cache|Cache|recarregar|\/wiki\/especial\/versao/)
 })
 

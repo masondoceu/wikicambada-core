@@ -673,20 +673,10 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
   }
 
 
-  function editSubtitle() {
-    if (currentUser.verified) {
-      return `${ui('Autenticado pelo Cloudflare Access como', 'Signed in through Cloudflare Access as')} ${escapeHtml(currentUser.email || ui('editor autorizado', 'authorized editor'))}.`
-    }
-
-    return `${ui('Autenticado como', 'Signed in as')} ${escapeHtml(currentUser.email || ui('editor autorizado', 'authorized editor'))}.`
-  }
-
-
   function templateGalleryHtml() {
     return `
       <section class="template-gallery-panel media-panel editor-tool-panel" aria-label="${ui('Galeria de templates', 'Template gallery')}" data-template-gallery hidden>
-        <h2>${ui("Galeria de templates", "Template gallery")} <span class="beta-badge">${ui("em fase de testes", "in testing")}</span></h2>
-        <p>${ui("Pesquise predefinições reutilizáveis e insira chamadas wiki no Markdown. Templates ainda estão em fase de testes.", "Search reusable templates and insert wiki calls into Markdown. Templates are still in testing.")}</p>
+        <h2>${ui("Galeria de templates", "Template gallery")}</h2>
         <div class="media-library-controls template-gallery-controls">
           <label>
             ${ui("Pesquisar template", "Search template")}<br />
@@ -700,10 +690,8 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
           </label>
           <button class="secondary-button" type="button" data-template-load>${ui("Pesquisar", "Search")}</button>
         </div>
-        <div class="template-gallery-grid" data-template-grid>
-          <p class="upload-note">${ui("Pesquise ou clique em Pesquisar para listar os templates disponíveis.", "Search to list available templates.")}</p>
-        </div>
-        <p class="upload-note" data-template-gallery-note>${ui("Templates estão em fase de testes. Templates de convidado aparecem para propostas públicas; templates de editor aparecem quando há login pelo Cloudflare Access.", "Templates are in testing. Guest templates are available for public proposals; editor templates require Cloudflare Access.")}</p>
+        <div class="template-gallery-grid" data-template-grid></div>
+        <p class="upload-note" data-template-gallery-note></p>
       </section>
     `
   }
@@ -731,7 +719,7 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
             </label>
             <label>
               ${ui("Legenda opcional", "Optional caption")}<br />
-              <input type="text" data-upload-caption placeholder="${ui("descrição curta da imagem", "short image description")}" />
+              <input type="text" data-upload-caption />
             </label>
             <label>
               ${ui("Localização da miniatura", "Thumbnail position")}<br />
@@ -760,11 +748,11 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
             </label>
             <label>
               ${ui("Legenda opcional", "Optional caption")}<br />
-              <input type="text" data-video-upload-caption placeholder="${ui("descrição curta do vídeo", "short video description")}" />
+              <input type="text" data-video-upload-caption />
             </label>
             <label>
               ${ui("Título opcional", "Optional title")}<br />
-              <input type="text" data-video-upload-title placeholder="${ui("nome exibido acima do vídeo", "name displayed above the video")}" />
+              <input type="text" data-video-upload-title />
             </label>
             <label>
               ${ui("Inserir como", "Insert as")}<br />
@@ -801,11 +789,11 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
             </label>
             <label>
               ${ui("Título opcional", "Optional title")}<br />
-              <input type="text" data-video-url-title placeholder="${ui("nome exibido acima do vídeo", "name displayed above the video")}" />
+              <input type="text" data-video-url-title />
             </label>
             <label>
               ${ui("Legenda opcional", "Optional caption")}<br />
-              <input type="text" data-video-url-caption placeholder="${ui("descrição curta do vídeo", "short video description")}" />
+              <input type="text" data-video-url-caption />
             </label>
             <label>
               ${ui("Tipo", "Type")}<br />
@@ -850,11 +838,11 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
             </label>
             <label>
               ${ui("Legenda opcional", "Optional caption")}<br />
-              <input type="text" data-audio-upload-caption placeholder="${ui("descrição curta do áudio", "short audio description")}" />
+              <input type="text" data-audio-upload-caption />
             </label>
             <label>
               ${ui("Título opcional", "Optional title")}<br />
-              <input type="text" data-audio-upload-title placeholder="${ui("nome exibido acima do áudio", "name displayed above the audio")}" />
+              <input type="text" data-audio-upload-title />
             </label>
             <label>
               ${ui("Inserir como", "Insert as")}<br />
@@ -891,11 +879,11 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
             </label>
             <label>
               ${ui("Título opcional", "Optional title")}<br />
-              <input type="text" data-audio-url-title placeholder="${ui("nome exibido acima do áudio", "name displayed above the audio")}" />
+              <input type="text" data-audio-url-title />
             </label>
             <label>
               ${ui("Legenda opcional", "Optional caption")}<br />
-              <input type="text" data-audio-url-caption placeholder="${ui("descrição curta do áudio", "short audio description")}" />
+              <input type="text" data-audio-url-caption />
             </label>
             <label>
               ${ui("Inserir como", "Insert as")}<br />
@@ -953,9 +941,8 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
             <button class="secondary-button" type="button" data-media-search-button>${ui("Pesquisar", "Search")}</button>
           </div>
           <div class="media-library-grid" data-media-library-grid>
-            <p class="upload-note">${ui("Abra esta aba para carregar a mídia enviada.", "Open this tab to load uploaded media.")}</p>
           </div>
-          <p class="upload-note" data-media-library-note>${ui("Escolha um arquivo do acervo e como ele deve ser inserido no Markdown.", "Select an existing file and how to insert it into Markdown.")}</p>
+          <p class="upload-note" data-media-library-note></p>
         </div>
       </section>
     `
@@ -970,6 +957,7 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
         <button type="button" data-editor-tool="strike" title="${ui("Riscado", "Strikethrough")}"><s>S</s></button>
         <button type="button" data-editor-tool="inlinecode" title="${ui("Código inline", "Inline code")}"><code>&lt;&gt;</code></button>
         <button type="button" data-editor-tool="link" title="Link">🔗</button>
+        <button type="button" data-editor-tool="reference" title="${ui('Referência', 'Reference')}">[1]</button>
         <button type="button" data-editor-tool="heading" title="${ui("Título de seção", "Section heading")}">H2</button>
         <button type="button" data-editor-tool="subheading" title="${ui("Subtítulo de seção", "Section subheading")}">H3</button>
         <button type="button" data-editor-tool="toc" title="${ui("Índice do artigo", "Article table of contents")}">☷</button>
@@ -1110,7 +1098,8 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
     return `
       <header class="article-header">
         <h1>${isProposal ? ui("Sugerindo alteração em", "Suggesting changes to") : page.isNew ? ui("Criando", "Creating") : ui("Editando", "Editing")} “${escapeHtml(page.title)}”</h1>
-        <p class="article-subtitle">${isProposal ? ui("A proposta será enviada para análise editorial antes de qualquer publicação.", "The proposal will be reviewed before publication.") : editSubtitle()}</p>
+
+        ${isProposal ? `<p class="article-subtitle">${ui("A proposta será enviada para análise editorial antes de qualquer publicação.", "The proposal will be reviewed before publication.")}</p>` : ''}
       </header>
 
       <form class="editor-panel" id="editForm">
@@ -1174,7 +1163,7 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
           ${!isProposal && !page.isNew && canDeletePage ? `<button class="danger-button" type="button" data-delete-page>${ui("Deletar página", "Delete page")}</button>` : ''}
         </div>
 
-        <p class="editor-note" id="editorNote">${isProposal ? ui("Visitantes não editam diretamente. A proposta é enviada para a fila de revisão.", "Visitors submit proposals to the review queue.") : ui("A edição direta é aceita automaticamente para e-mails autorizados pelo Cloudflare Access.", "Direct editing is available to editors authorized through Cloudflare Access.")}</p>
+        <p class="editor-note" id="editorNote"></p>
       </form>
 
       <section class="editor-preview-slot" data-editor-preview hidden></section>
@@ -1639,7 +1628,7 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
     const title = form.elements.title?.value?.trim() || 'template'
 
     if (!render.trim()) {
-      preview.innerHTML = `<p class="empty-state">${ui("A prévia aparecerá aqui.", "The preview will appear here.")}</p>`
+      preview.replaceChildren()
       return
     }
 
@@ -2066,6 +2055,20 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
       if (tool === 'strike') return wrapSelection(textarea, '~~', '~~', 'texto riscado')
       if (tool === 'inlinecode') return wrapSelection(textarea, '`', '`', 'código')
       if (tool === 'link') return wrapSelection(textarea, '[', '](https://exemplo.invalid)', 'texto do link')
+      if (tool === 'reference') {
+        const labels = new Set(Array.from(textarea.value.matchAll(/\[\^ref-(\d+)\]/g), match => Number(match[1])))
+        let number = 1
+        while (labels.has(number)) number++
+        const marker = `[^ref-${number}]`
+        const cursor = textarea.selectionEnd
+        textarea.setRangeText(marker, cursor, cursor, 'end')
+        const definition = ui('Fonte', 'Source')
+        textarea.value = `${textarea.value}\n\n${marker}: ${definition}\n`
+        textarea.focus()
+        textarea.setSelectionRange(textarea.value.length - definition.length - 1, textarea.value.length - 1)
+        textarea.dispatchEvent(new Event('input', { bubbles: true }))
+        return
+      }
       if (tool === 'media') {
         openMediaTab(form, 'library')
         loadMediaLibrary(form)
@@ -2293,7 +2296,7 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
         if (!conflict.proceed) return
 
         setEditorSaving(form, true, ui("Salvando...", "Saving..."))
-        note.innerHTML = ui("Salvando revisão... aguarde até o envio terminar.", "Saving revision... please wait.")
+        note.textContent = ''
         nextSlug = readFormPayload(form).urlSlug || page.slug || nextSlug
         await savePage(nextSlug, { ...conflict.payload, ...(page.isNew ? {} : { sourceSlug: page.slug }) })
         localDraft.clear()
@@ -2345,7 +2348,7 @@ export function createWikiRouter({ app, searchForm, searchInput }) {
 
       try {
         setEditorSaving(form, true, ui("Enviando...", "Submitting..."))
-        note.innerHTML = ui("Enviando proposta... aguarde até o envio terminar.", "Submitting proposal... please wait.")
+        note.textContent = ''
         const result = await submitEditProposal(nextSlug, payload)
         localDraft.clear()
         setEditorSaving(form, false)

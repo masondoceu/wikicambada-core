@@ -1,4 +1,4 @@
-import { requireAccessUser } from '../../_lib/access'
+import { displayNameForUser, requireAccessUser } from '../../_lib/access'
 import { approveEditProposal, hasDb, listEditProposals, readEditProposal, rejectEditProposal, type Env } from '../../_lib/d1'
 import { error, json } from '../../_lib/response'
 
@@ -39,7 +39,7 @@ export async function onRequestPost({ request, env, params }: Context) {
   if (input.action === 'approve') {
     if (!Object.hasOwn(input, 'expectedRevisionId')) return error('Base revision required', 428)
     if (input.expectedRevisionId !== null && typeof input.expectedRevisionId !== 'string') return error('Invalid base revision', 400)
-    const result = await approveEditProposal(env, id, user.email, user.displayName || user.name, input.creditMode, input.expectedRevisionId)
+    const result = await approveEditProposal(env, id, user.email, displayNameForUser(user), input.creditMode, input.expectedRevisionId)
     if (!result) return error('Proposal not found or already reviewed', 404)
     return json({ ok: true, action: 'approved', ...result })
   }

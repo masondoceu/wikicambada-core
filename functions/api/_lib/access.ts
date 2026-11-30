@@ -1,3 +1,5 @@
+import { publicName } from './public-author'
+
 export type UserRole = 'editor' | 'moderator' | 'admin' | 'super_admin'
 
 export type AccessUser = {
@@ -78,7 +80,7 @@ export function canManageRole(actor: AccessUser, targetRole: UserRole) {
 }
 
 export function displayNameForUser(user: AccessUser) {
-  return String(user.displayName || user.name || user.email || '').trim()
+  return publicName(user.displayName, [user.email])
 }
 
 function normalizeBase64Url(value: string) {
@@ -206,7 +208,7 @@ function baseUserFromPayload(payload: Record<string, any> | null, verified: bool
     canEdit: true,
     email: normalizeEmail(email),
     name: payload.name || payload.given_name || null,
-    displayName: payload.name || payload.given_name || null,
+    displayName: null,
     role: normalizeEmail(email) === superAdminEmail(env) ? 'super_admin' : 'editor',
     status: 'active',
     access: 'cloudflare-access',
@@ -251,7 +253,7 @@ async function hydrateProfile(user: AccessUser, env: AccessEnv): Promise<AccessU
       await env.DB.prepare(`
         INSERT INTO editor_profiles (id, email, display_name, role, status, created_at, updated_at)
         VALUES (?, ?, ?, ?, 'active', ?, ?) ON CONFLICT(email) DO NOTHING
-      `).bind(crypto.randomUUID(), email, user.name || null, desiredRole, now, now).run()
+      `).bind(crypto.randomUUID(), email, null, desiredRole, now, now).run()
       existing = await env.DB.prepare('SELECT * FROM editor_profiles WHERE email = ?').bind(email).first()
       if (!existing) return { ...user, email, role: null, status: 'unavailable', canEdit: false }
     }
@@ -259,7 +261,7 @@ async function hydrateProfile(user: AccessUser, env: AccessEnv): Promise<AccessU
     const role = email === superAdminEmail(env) ? 'super_admin' : normalizeRole(existing.role || 'editor')
     const status = String(existing.status || 'unavailable')
     if (!['active', 'disabled'].includes(status) || (email !== superAdminEmail(env) && !Object.hasOwn(roleOrder, existing.role))) return { ...user, email, role: null, status: 'unavailable', canEdit: false }
-    const displayName = existing.display_name || user.name || null
+    const displayName = publicName(existing.display_name, [email, existing.id])
 
     if (email === superAdminEmail(env) && existing.role !== 'super_admin' && status === 'active') {
       const result = await env.DB.prepare('UPDATE editor_profiles SET role = ?, updated_at = ? WHERE email = ? AND status = ?')
@@ -367,7 +369,7 @@ export async function readAccessUser(request: Request, env: AccessEnv = {}): Pro
     canEdit: true,
     email: normalizeEmail(email),
     name: payload?.name || payload?.given_name || null,
-    displayName: payload?.name || payload?.given_name || null,
+    displayName: null,
     role: normalizeEmail(email) === superAdminEmail(env) ? 'super_admin' : 'editor',
     status: 'active',
     access: 'development',

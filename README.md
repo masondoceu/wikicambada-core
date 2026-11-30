@@ -68,10 +68,8 @@ browser
 
 ## What it is
 
-- a wiki engine designed for Cloudflare
 - a serverless application without its own persistent server
 - a Markdown editor with wiki features
-- a deployable and configurable foundation
 - a project that can be updated without overwriting an installation's identity
 - free software distributed under the GNU AGPL v3
 
@@ -118,6 +116,7 @@ browser
 - R2 storage
 - file pages
 - media gallery and viewer
+- bibliographic references with citation and return links
 
 ### Administration
 
@@ -132,6 +131,8 @@ browser
 - full D1/R2 backup and resumable restoration
 - template management
 - global feature settings
+
+Revision history uses the public name set in the editor's profile. It keeps valid names stored with earlier revisions and uses the linked profile to recover older generic attributions. Suggestion credits retain their contributor attribution. Unavailable names and private contact details display as generic credits.
 
 ### Appearance
 
@@ -269,7 +270,7 @@ Relevant variables:
 ```toml
 WIKI_SITE_NAME = "My Wiki"
 WIKI_SUPER_ADMIN_EMAIL = "admin@example.com"
-WIKI_CORE_VERSION = "v1.1.1"
+WIKI_CORE_VERSION = "v1.1.2"
 PUBLIC_BASE_URL = "https://wiki.example.com"
 ```
 
@@ -278,8 +279,6 @@ Public articles include a canonical URL and metadata for search engines and link
 The Core uses the existing Pages, D1 and R2 bindings for the free plan. Its capacity depends on Cloudflare's request, CPU and storage quotas and on the content served. Measure long articles and pages with many templates on the intended deployment before publishing. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 
 ## Updates
-
-Updates are managed through the setup, but use a separate module. This allows the same engine to be reused in graphical mode, on the command line and in future automation.
 
 The setup accepts a local distribution ZIP and:
 
@@ -306,9 +305,9 @@ If the Windows setup reports a conflict with `README.md` when updating from an o
 node --input-type=module -e "import { readFileSync } from 'node:fs'; import { Project } from './src/setup/project.js'; import { updateFromBase64 } from './src/setup/updater.js'; const [wiki, zip, sha] = process.argv.slice(1); await updateFromBase64(new Project(wiki), readFileSync(zip, 'base64'), zip, sha)" -- "path/to/installed-wiki" "path/to/core.zip" "SHA-256"
 ```
 
-The stable `1.1.1` uses database schema 17, as does `1.1.0-r2`. After updating the Core, run `npm ci` to install the dependencies pinned by the new lockfile.
+Version `1.1.2` uses database schema 17, as do `1.1.1` and `1.1.0-r2`. After updating the Core, run `npm ci` to install the dependencies pinned by the lockfile.
 
-To generate a generic distribution, run `node setup.js package --output wikicambada-core-1.1.1.zip`. The destination must not already exist. The package includes only the Core, generic configuration, migrations, tests, documentation and license; it does not include installation-specific bindings, branding or local state. Verification uses the same mechanism as the updater. Unix launchers receive executable permissions in the ZIP. The TOML and ZIP libraries are bundled in `src/setup/vendor.cjs`; when changing them, regenerate the bundle with `node src/scripts/build-setup-vendor.mjs`.
+To generate a generic distribution, run `node setup.js package --output wikicambada-core-1.1.2.zip`. The destination must not already exist. The package includes only the Core, generic configuration, migrations, tests, documentation and license; it does not include installation-specific bindings, branding or local state. Verification uses the same mechanism as the updater. Unix launchers receive executable permissions in the ZIP. The TOML and ZIP libraries are bundled in `src/setup/vendor.cjs`; when changing them, regenerate the bundle with `node src/scripts/build-setup-vendor.mjs`.
 
 Manifest hashes verify integrity but do not authenticate the author. The local update API accepts `expectedSha256` to verify a ZIP hash obtained through a trusted channel. The project does not yet provide a release-signing infrastructure.
 

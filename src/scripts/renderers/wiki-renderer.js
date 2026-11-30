@@ -18,7 +18,7 @@ export function setDocumentTitle(page, suffix = '') {
 }
 
 export function createWikiRenderer(runtime) {
-  const { extractHeadings, inlineMarkdown, markdownToHtml } = createMarkdownRenderer(runtime)
+  const { inlineMarkdown, markdownToHtml } = createMarkdownRenderer(runtime)
   const sameOrigin = value => new URL(value, runtime.href).origin === new URL(runtime.href).origin
   const date = value => escapeHtml(formatDate(value, runtime.locale()))
   const slugTitle = value => titleFromSlug(value, runtime.language())
@@ -154,12 +154,7 @@ export function createWikiRenderer(runtime) {
     `
   }
 
-  function tocHtml(content = '') {
-    if (String(content || '').includes('__NOTOC__')) return ''
-
-    const headings = extractHeadings(content)
-    const force = String(content || '').includes('__TOC__')
-    if (!force) return ''
+  function tocHtml(headings) {
     if (!headings.length) return ''
 
     return `
@@ -247,11 +242,11 @@ export function createWikiRenderer(runtime) {
     const hasInfobox = Boolean(page.infobox)
     const className = page.slug === runtime.config.site.homeSlug ? ' article--main-page' : ''
     const content = applyTemplateVars(page.content, context)
-    const forcedToc = String(content || '').includes('__TOC__')
-    const tableOfContents = forcedToc ? tocHtml(content) : ''
+    const forcedToc = content.includes('__TOC__') && !content.includes('__NOTOC__')
     const bodyHtml = markdownToHtml(content, {
       templates: context.templates || [],
-      tocHtml: tableOfContents
+      contentLanguage: page.language,
+      tocHtml: forcedToc ? tocHtml : null
     })
 
     return `
@@ -311,7 +306,6 @@ export function createWikiRenderer(runtime) {
       <article class="not-found-page">
         <header class="article-header">
           <h1>${ui('Página não encontrada', 'Page not found')}</h1>
-          <p class="article-subtitle">${ui('A página solicitada ainda não possui registro publicado em', 'The requested page has no published record in')} ${escapeHtml(runtime.config.site.name)}.</p>
         </header>
 
         <div class="empty-state">
@@ -340,10 +334,21 @@ export function createWikiRenderer(runtime) {
       <dl class="revision-summary">
         <div><dt>${ui("Revisão", "Revision")}</dt><dd>${escapeHtml(revision.revisionNumber || '')}${revision.isCurrent ? ` <span class="revision-current">${ui("atual", "current")}</span>` : ''}</dd></div>
         <div><dt>${ui("Data", "Date")}</dt><dd>${date(revision.createdAt)}</dd></div>
-        <div><dt>${ui("Autor", "Author")}</dt><dd>${escapeHtml(revision.authorName || revision.author || ui("editor não identificado", "unknown editor"))}</dd></div>
+        <div><dt>${ui("Autor", "Author")}</dt><dd>${escapeHtml(revisionAuthor(revision))}</dd></div>
         <div><dt>${ui("Resumo", "Summary")}</dt><dd>${escapeHtml(revision.summary || ui("sem resumo", "no summary"))}</dd></div>
       </dl>
     `
+  }
+
+  function revisionAuthor(revision) {
+    const author = revision.authorName || revision.author
+    const fallback = ui('editor não identificado', 'unknown editor')
+    if (!author || author === 'editor') return fallback
+    const credit = author.match(/^(.*?) \(Sugerido por (.+)\)$/)
+    if (!credit) return author
+    const reviewer = credit[1] === 'editor' ? fallback : credit[1]
+    const contributor = credit[2] === 'um anônimo' ? ui('um anônimo', 'an anonymous contributor') : credit[2]
+    return `${reviewer} (${ui('Sugerido por', 'Suggested by')} ${contributor})`
   }
 
   function lineDiffRows(oldText = '', newText = '') {
@@ -375,7 +380,7 @@ export function createWikiRenderer(runtime) {
       return `
         <tr>
           <td>${date(revision.createdAt || revision.created_at)}</td>
-          <td>${escapeHtml(revision.authorName || revision.author || revision.author_email || ui("editor não identificado", "unknown editor"))}</td>
+          <td>${escapeHtml(revisionAuthor(revision))}</td>
           <td>${escapeHtml(revision.summary || ui("sem resumo", "no summary"))}</td>
           <td>${revision.isCurrent ? `<span class="revision-current">${ui("atual", "current")}</span>` : escapeHtml(revisionNumber)}</td>
           <td class="history-actions">
@@ -391,7 +396,6 @@ export function createWikiRenderer(runtime) {
       <article class="history-page">
         <header class="article-header">
           <h1>${ui("Histórico de “", "History of “")}${escapeHtml(page.title)}”</h1>
-          <p class="article-subtitle">${ui("Cada edição registrada gera uma revisão associada à página.", "Each saved edit creates a revision associated with the page.")}</p>
         </header>
 
         <table class="history-table">
@@ -533,7 +537,6 @@ export function createWikiRenderer(runtime) {
       <article class="special-page special-page-all-pages">
         <header class="article-header">
           <h1>${ui('Todas as páginas', 'All pages')}</h1>
-          <p class="article-subtitle">${ui('Índice alfabético das páginas publicadas no D1.', 'Alphabetical index of pages published in D1.')}</p>
         </header>
 
         <table class="history-table page-index-table">
@@ -555,7 +558,6 @@ export function createWikiRenderer(runtime) {
       <article class="special-page special-page-recent-pages">
         <header class="article-header">
           <h1>${ui('Páginas recentes', 'Recent pages')}</h1>
-          <p class="article-subtitle">${ui('Páginas publicadas ou atualizadas mais recentemente.', 'Pages most recently published or updated.')}</p>
         </header>
 
         <table class="history-table page-index-table">
@@ -578,7 +580,6 @@ export function createWikiRenderer(runtime) {
       <article class="special-page special-page-categories">
         <header class="article-header">
           <h1>${ui('Categorias', 'Categories')}</h1>
-          <p class="article-subtitle">${ui('Índice das categorias com páginas publicadas em', 'Index of categories containing pages published in')} ${escapeHtml(runtime.config.site.name)}.</p>
         </header>
 
         <section class="category-grid">
@@ -605,7 +606,6 @@ export function createWikiRenderer(runtime) {
       <article class="special-page category-page">
         <header class="article-header">
           <h1>${ui('Categoria', 'Category')}: ${escapeHtml(category.name)}</h1>
-          <p class="article-subtitle">${ui('Páginas associadas a esta categoria.', 'Pages associated with this category.')}</p>
         </header>
 
         ${breadcrumbsHtml(page)}
@@ -701,7 +701,6 @@ export function createWikiRenderer(runtime) {
         </header>
 
         <div class="empty-state">
-          <p>${ui('A proposta referente a', 'The proposal for')} <strong>${escapeHtml(page.title)}</strong> ${ui('foi recebida.', 'was received.')}</p>
           <p>${ui('Identificador', 'Identifier')}: <code>${escapeHtml(result?.proposal?.id || ui('indisponível', 'unavailable'))}</code></p>
         </div>
 
@@ -774,7 +773,6 @@ export function createWikiRenderer(runtime) {
       <article class="wiki-article file-page">
         <header class="article-header">
           <h1>${ui("Arquivo:", "File:")}${escapeHtml(file.filename)}</h1>
-          <p class="article-subtitle">${ui("Arquivo armazenado no acervo de ", "File stored in the library of ")}${escapeHtml(runtime.config.site.name)}.</p>
         </header>
 
         ${breadcrumbsHtml(pseudoPage)}
@@ -899,11 +897,11 @@ export function createWikiRenderer(runtime) {
 
   function specialPagesIndexHtml() {
     const pages = [
-      ['specialPages.allPages', ui('Todas as páginas', 'All pages'), ui('Lista alfabética de páginas publicadas.', 'Alphabetical list of published pages.'), 'especial/todas-as-paginas'],
-      ['specialPages.recentPages', ui('Páginas recentes', 'Recent pages'), ui('Páginas ordenadas pela revisão mais recente.', 'Pages ordered by their latest revision.'), 'especial/paginas-recentes'],
-      ['specialPages.categories', ui('Categorias', 'Categories'), ui('Índice das categorias registradas.', 'Index of registered categories.'), 'especial/categorias'],
-      ['specialPages.randomPage', ui('Página aleatória', 'Random page'), ui('Abre uma página publicada aleatória.', 'Opens a random published page.'), 'especial/pagina-aleatoria'],
-      ['specialPages.version', ui('Versão', 'Version'), ui('Versão do WikiCambada Core e estado do sistema.', 'WikiCambada Core version and system status.'), 'especial/versao']
+      ['specialPages.allPages', ui('Todas as páginas', 'All pages'), 'especial/todas-as-paginas'],
+      ['specialPages.recentPages', ui('Páginas recentes', 'Recent pages'), 'especial/paginas-recentes'],
+      ['specialPages.categories', ui('Categorias', 'Categories'), 'especial/categorias'],
+      ['specialPages.randomPage', ui('Página aleatória', 'Random page'), 'especial/pagina-aleatoria'],
+      ['specialPages.version', ui('Versão', 'Version'), 'especial/versao']
     ].filter(([feature]) => {
       if (!runtime.featureEnabled(feature)) return false
       if (feature === 'specialPages.categories') return runtime.featureEnabled('categories')
@@ -915,13 +913,11 @@ export function createWikiRenderer(runtime) {
       <article class="wiki-article special-page">
         <header class="article-header">
           <h1>${ui('Especial: Páginas especiais', 'Special: Special pages')}</h1>
-          <p class="article-subtitle">${ui('Recursos gerados pelo WikiCambada Core para esta instalação.', 'Resources generated by WikiCambada Core for this installation.')}</p>
         </header>
         <div class="special-page-grid">
-          ${pages.length ? pages.map(([, title, description, slug]) => `
+          ${pages.length ? pages.map(([, title, slug]) => `
             <a class="special-page-card" href="${runtime.pageUrl(slug)}" data-link="page" data-slug="${escapeHtml(slug)}">
               <strong>${escapeHtml(title)}</strong>
-              <span>${escapeHtml(description)}</span>
             </a>
           `).join('') : `<p class="empty-state">${ui('Nenhuma página especial está habilitada.', 'No special pages are enabled.')}</p>`}
         </div>
@@ -946,7 +942,6 @@ export function adminProposalsHtml(data, selectedId = '') {
     <article class="admin-page">
       <header class="article-header">
         <h1>${ui("Propostas de edição", "Edit proposals")}</h1>
-        <p class="article-subtitle">${ui("Painel restrito a editores autorizados pelo Cloudflare Access.", "This panel requires an editor authorized through Cloudflare Access.")}</p>
       </header>
 
       ${adminNavHtml('proposals')}
@@ -986,7 +981,6 @@ export function adminProposalsHtml(data, selectedId = '') {
                 <label class="compact-control">${ui("Crédito", "Credit")}
                   <select data-proposal-credit data-id="${escapeHtml(proposal.id)}">
                     <option value="contact">${ui("contato", "contact")}</option>
-                    <option value="ip">IP</option>
                     <option value="anonymous">${ui("anônimo", "anonymous")}</option>
                   </select>
                 </label>
@@ -1067,12 +1061,12 @@ export function adminRedirectsHtml(data = {}) {
         <h2>${ui("Novo redirecionamento", "New redirect")}</h2>
         <form data-advanced-redirect-form>
           <div class="redirect-form-grid">
-            <label>${ui("Origem", "Source")} <span class="editor-url-control"><span class="editor-url-prefix">/wiki/</span><input name="fromSlug" required placeholder="historico-de-versoes" /></span></label>
-            <label>${ui("Destino", "Target")} <span class="editor-url-control"><span class="editor-url-prefix">/wiki/</span><input name="toSlug" required placeholder="placeholderbot" /></span></label>
-            <label>${ui("Seção opcional", "Optional section")} <span class="editor-url-control"><span class="editor-url-prefix">#</span><input name="fragment" placeholder="versoes" /></span></label>
+            <label>${ui("Origem", "Source")} <span class="editor-url-control"><span class="editor-url-prefix">/wiki/</span><input name="fromSlug" required /></span></label>
+            <label>${ui("Destino", "Target")} <span class="editor-url-control"><span class="editor-url-prefix">/wiki/</span><input name="toSlug" required /></span></label>
+            <label>${ui("Seção opcional", "Optional section")} <span class="editor-url-control"><span class="editor-url-prefix">#</span><input name="fragment" /></span></label>
           </div>
           <div class="editor-actions"><button class="primary-button" type="submit">${ui("Salvar redirecionamento", "Save redirect")}</button></div>
-          <p class="editor-note" data-advanced-redirect-note>${ui("Exemplo:", "Example:")} <code>/wiki/historico-de-versoes-do-placeholderbot</code> → <code>/wiki/placeholderbot#versoes</code>.</p>
+          <p class="editor-note" data-advanced-redirect-note></p>
         </form>
       </section>
 
@@ -1249,8 +1243,7 @@ export function adminTemplatesHtml(templates = []) {
   return `
     <article class="admin-page admin-dashboard-page" data-admin-templates-page data-templates-json="${escapeHtml(data)}">
       <header class="article-header">
-        <h1>${ui("Criador de templates", "Template creator")} <span class="beta-badge">${ui("em fase de testes", "in testing")}</span></h1>
-        <p class="article-subtitle">${ui("Templates funcionam como predefinições de wiki em fase de testes: chamadas ", "Templates are in testing: calls ")}<code>{{Template|campo=valor}}</code>,${ui(" parâmetros, imagens, ícones e layout próprio.", " parameters, images, icons and layout.")}</p>
+        <h1>${ui("Criador de templates", "Template creator")}</h1>
       </header>
 
       ${adminNavHtml('templates')}
@@ -1259,8 +1252,7 @@ export function adminTemplatesHtml(templates = []) {
         <aside class="template-library-panel">
           <div class="template-library-header">
             <div>
-              <h2>Templates <span class="beta-badge">${ui("teste", "test")}</span></h2>
-              <p>${ui("Escolha um item para editar ou crie uma predefinição nova. Ainda pode mudar bastante.", "Select an item to edit or create a new template. This system may still change.")}</p>
+              <h2>Templates</h2>
             </div>
             <button class="secondary-button compact-button" type="button" data-template-reset>${ui("Novo", "New")}</button>
           </div>
@@ -1275,7 +1267,6 @@ export function adminTemplatesHtml(templates = []) {
           <div class="template-editor-heading">
             <div>
               <h2 data-template-editor-title>${ui("Novo template", "New template")}</h2>
-              <p class="article-subtitle">${ui("Edite a chamada, a aparência e a renderização em um fluxo parecido com o editor de artigos. Sistema em fase de testes.", "Edit the call, appearance and rendering using a flow similar to the article editor. This system is in testing.")}</p>
             </div>
             <div class="editor-actions template-editor-actions">
               <button class="primary-button" type="submit">${ui("Salvar template", "Save template")}</button>
@@ -1359,21 +1350,20 @@ export function adminTemplatesHtml(templates = []) {
 
           <section class="editor-content-field template-editor-field">
             <label for="template-call-editor">${ui("Chamada inserida pela galeria", "Call inserted by gallery")}</label>
-            <p class="editor-note">${ui("É isso que aparece no artigo quando alguém escolhe o template na galeria.", "This call is inserted into the article when the template is selected in the gallery.")}</p>
-            <textarea id="template-call-editor" class="editor-content-textarea template-call-textarea" name="call" spellcheck="false" required placeholder="{{Múltiplos problemas&#10;|fontes=sim&#10;|revisao=sim&#10;|imagem=/api/files/arquivo/content&#10;}}"></textarea>
+            <textarea id="template-call-editor" class="editor-content-textarea template-call-textarea" name="call" spellcheck="false" required></textarea>
           </section>
 
           <section class="editor-content-field template-editor-field">
             <label for="template-render-editor">${ui("Renderização do template", "Template rendering")}</label>
             ${templateRenderToolbarHtml()}
-            <textarea id="template-render-editor" class="editor-content-textarea template-render-textarea" name="render" spellcheck="false" required placeholder=":::templatebox issues&#10;title: Foram assinalados vários problemas nesta página ou seção&#10;icon: ⚠️&#10;image: {{{imagem|}}}&#10;accent: #d18a28&#10;&#10;- As fontes não cobrem todo o texto&#10;- Texto necessita de revisão&#10;::: "></textarea>
+            <textarea id="template-render-editor" class="editor-content-textarea template-render-textarea" name="render" spellcheck="false" required></textarea>
           </section>
 
           <details class="template-editor-card template-extra-card" open>
             <summary>${ui("Parâmetros e documentação", "Parameters and documentation")}</summary>
             <label class="template-full-field">
               ${ui("Parâmetros aceitos", "Accepted parameters")}
-              <textarea name="params" spellcheck="false" placeholder="motivo: motivo exibido no aviso&#10;data: mês e ano&#10;imagem: imagem lateral opcional"></textarea>
+              <textarea name="params" spellcheck="false"></textarea>
             </label>
           </details>
 
@@ -1385,9 +1375,7 @@ export function adminTemplatesHtml(templates = []) {
               </div>
               <button class="secondary-button compact-button" type="button" data-template-refresh-preview>${ui("Atualizar prévia", "Update preview")}</button>
             </div>
-            <div class="template-preview-surface" data-template-preview>
-              <p class="empty-state">${ui("A prévia aparecerá aqui.", "The preview will appear here.")}</p>
-            </div>
+            <div class="template-preview-surface" data-template-preview></div>
           </section>
 
           <div class="editor-actions template-editor-actions template-editor-actions-bottom">
@@ -1429,14 +1417,12 @@ export function adminDashboardHtml(data = {}) {
     <article class="admin-page admin-dashboard-page">
       <header class="article-header">
         <h1>${ui("Administração", "Administration")}</h1>
-        <p class="article-subtitle">${ui("Painel inicial de manutenção do WikiCambada Core.", "WikiCambada Core maintenance overview.")}</p>
       </header>
 
       ${adminNavHtml('overview')}
 
       <section class="admin-section">
         <h2>${ui("Seções administrativas", "Administrative sections")}</h2>
-        <p>${ui("As ferramentas administrativas foram separadas em páginas próprias para reduzir carregamento desnecessário e facilitar manutenção.", "Administrative tools have separate pages to reduce unnecessary loading and simplify maintenance.")}</p>
         <div class="admin-card-grid">
           <a class="admin-card" href="/admin/pages" data-link="route">
             <strong>${ui("Páginas", "Pages")}</strong>
@@ -1452,11 +1438,9 @@ export function adminDashboardHtml(data = {}) {
           </a>
           <a class="admin-card" href="/admin/storage" data-link="route">
             <strong>${ui("Armazenamento", "Storage")}</strong>
-            <span>${ui("Gerencie arquivos registrados no D1, objetos R2 e metadados de mídia.", "Manage files registered in D1, R2 objects and media metadata.")}</span>
           </a>
           <a class="admin-card" href="/admin/trash" data-link="route">
             <strong>${ui("Lixeira dos editores", "Editor trash")}</strong>
-            <span>${ui("Restaure ou remova definitivamente páginas e mídias deletadas.", "Restore or permanently remove deleted pages and media.")}</span>
           </a>
           <a class="admin-card" href="/admin/users" data-link="route">
             <strong>${ui("Usuários", "Users")}</strong>
@@ -1480,11 +1464,9 @@ export function adminDashboardHtml(data = {}) {
           </a>
           <a class="admin-card" href="/admin/backup" data-link="route">
             <strong>${ui("Exportação e seed", "Content export and seed")}</strong>
-            <span>${ui("Exporte conteúdo em JSON ou importe seeds.", "Export JSON content or import seeds.")}</span>
           </a>
           <a class="admin-card" href="/admin/proposals" data-link="route">
             <strong>${ui("Propostas de edição", "Edit proposals")}</strong>
-            <span>${ui("Analise alterações enviadas por visitantes.", "Review changes submitted by visitors.")}</span>
           </a>
           <a class="admin-card" href="/admin/templates" data-link="route">
             <strong>${ui("Criador de templates", "Template creator")}</strong>
@@ -1503,7 +1485,6 @@ export function adminPagesHtml(data = {}) {
     <article class="admin-page admin-dashboard-page">
       <header class="article-header">
         <h1>${ui("Páginas", "Pages")}</h1>
-        <p class="article-subtitle">${ui("Bloqueio, renomeação e exclusão suave de páginas publicadas.", "Locking, renaming and soft deletion of published pages.")}</p>
       </header>
 
       ${adminNavHtml('pages')}
@@ -1537,7 +1518,6 @@ export function adminMaintenanceHtml(maintenance = {}) {
     <article class="admin-page admin-dashboard-page">
       <header class="article-header">
         <h1>${ui("Manutenção", "Maintenance")}</h1>
-        <p class="article-subtitle">${ui("Relatórios de links internos e redirecionamentos quebrados.", "Reports of broken internal links and redirects.")}</p>
       </header>
 
       ${adminNavHtml('maintenance')}
@@ -1656,7 +1636,6 @@ export function adminStorageHtml(data = {}, query = '') {
     <article class="admin-page admin-dashboard-page">
       <header class="article-header">
         <h1>${ui("Armazenamento", "Storage")}</h1>
-        <p class="article-subtitle">${ui("Gerenciamento básico de metadados D1 e arquivos enviados ao R2.", "Manage D1 metadata and files uploaded to R2.")}</p>
       </header>
 
       ${adminNavHtml('storage')}
@@ -1811,7 +1790,7 @@ export function adminUsersHtml(data = {}) {
         <form class="admin-inline-form" data-profile-form>
           <label>
             ${ui("Nome público", "Public name")}<br />
-            <input name="displayName" value="${escapeHtml(current.displayName || current.name || '')}" placeholder="usar e-mail se vazio" />
+            <input name="displayName" value="${escapeHtml(current.displayName || '')}" />
           </label>
           <button class="secondary-button" type="submit">${ui("Salvar meu nome", "Save my name")}</button>
           <p class="editor-note" data-profile-note>${ui("Conta atual:", "Current account:")} <code>${escapeHtml(current.email || '')}</code> · cargo: ${escapeHtml(roleLabel(current.role))}</p>
@@ -1940,7 +1919,7 @@ export function adminTrashHtml(trash = {}) {
         <div class="editor-actions">
           <button class="secondary-button" type="button" data-trash-purge-expired>${ui("Apagar expirados agora", "Purge expired items now")}</button>
         </div>
-        <p class="editor-note" data-trash-note>${ui("A limpeza automática é oportunista: acontece ao abrir ou acionar esta tela.", "Expired items are cleaned when this screen is opened or used.")}</p>
+        <p class="editor-note" data-trash-note></p>
       </section>
       <section class="admin-section">
         <h2>${ui("Páginas", "Pages")}</h2>
@@ -1967,7 +1946,6 @@ export function adminSystemHtml(status = {}) {
     <article class="admin-page admin-dashboard-page">
       <header class="article-header">
         <h1>${ui("Sistema", "System")}</h1>
-        <p class="article-subtitle">${ui("Ações globais de atualização do WikiCambada Core.", "Global WikiCambada Core refresh actions.")}</p>
       </header>
       ${adminNavHtml('system')}
       <section class="admin-section">
@@ -1980,7 +1958,7 @@ export function adminSystemHtml(status = {}) {
           <button class="secondary-button" type="button" data-system-action="force-cache">${ui("Forçar atualização de cache local (rápido)", "Refresh local caches (quick)")}</button>
           <button class="danger-button" type="button" data-system-action="force-reload">${ui("Forçar recarregar usuários conectados (completo)", "Reload connected users (full)")}</button>
         </div>
-        <p class="editor-note" data-system-note>${ui("Clientes abertos verificam essas versões periodicamente.", "Open clients check these versions periodically.")}</p>
+        <p class="editor-note" data-system-note></p>
       </section>
     </article>
   `
@@ -2004,7 +1982,6 @@ export function adminSettingsHtml(settings = {}) {
     <article class="admin-page admin-dashboard-page">
       <header class="article-header">
         <h1>${ui("Configurações globais", "Global settings")}</h1>
-        <p class="article-subtitle">${ui("Recursos e páginas que alteram o comportamento da instalação para todos os usuários.", "Features and pages that affect the installation for every user.")}</p>
       </header>
       ${adminNavHtml('settings')}
       <form class="admin-section global-settings-form" data-global-settings-form>
@@ -2047,7 +2024,7 @@ export function adminSettingsHtml(settings = {}) {
         <div class="editor-actions">
           <button class="primary-button" type="submit">${ui("Salvar configurações globais", "Save global settings")}</button>
         </div>
-        <p class="editor-note" data-global-settings-note>${ui("As mudanças são gravadas no D1 e aplicadas para todos os usuários no próximo carregamento.", "Changes are saved in D1 and applied for every user on the next load.")}</p>
+        <p class="editor-note" data-global-settings-note>${ui("As mudanças são gravadas e aplicadas para todos os usuários no próximo carregamento.", "Changes are saved and applied for every user on the next load.")}</p>
       </form>
     </article>
   `

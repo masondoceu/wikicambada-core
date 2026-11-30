@@ -139,7 +139,7 @@ test('The operation lock rejects concurrent work and releases after a failure', 
   await operationLock(project.root, () => {})
 })
 test('Version, navigation and path validation work across platforms', () => {
-  const versions = ['1.1.0-alpha.2', '1.1.0-beta', '1.1.0-beta.2', '1.1.0-rc.1', '1.1.0', '1.1.0-r1', '1.1.0-r2', '1.1.1-indev.1', '1.1.1-indev.2', '1.1.1']
+  const versions = ['1.1.0-alpha.2', '1.1.0-beta', '1.1.0-beta.2', '1.1.0-rc.1', '1.1.0', '1.1.0-r1', '1.1.0-r2', '1.1.1-indev.1', '1.1.1-indev.2', '1.1.1', '1.1.2']
   assert.deepEqual([...versions].reverse().sort(compareVersions), versions)
   assert.throws(() => versionTuple('1.1.0-unknown'))
   for (const value of ['../x', 'a\\b', 'CON.txt', 'folder/name.', 'file:stream', 'a/../b']) assert.throws(() => safePath(value), /[Pp]ath/)

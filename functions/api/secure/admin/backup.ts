@@ -1,4 +1,4 @@
-import { requireRole } from '../../_lib/access'
+import { displayNameForUser, requireRole } from '../../_lib/access'
 import { exportBackup, hasDb, importSeed, type Env } from '../../_lib/d1'
 import { diagnosticText, error, failure, json } from '../../_lib/response'
 
@@ -28,7 +28,7 @@ export async function onRequestPost({ request, env }: Context) {
   if (!payload) return error('Invalid JSON', 400)
 
   try {
-    const result = await importSeed(env, payload, user.email)
+    const result = await importSeed(env, payload, user.email, displayNameForUser(user))
     const language = request.headers.get('x-wiki-language') || undefined
     return json(result && { ...result, failed: result.failed.map(item => ({ ...item, error: diagnosticText(item.error, language) })) })
   } catch (exception) {

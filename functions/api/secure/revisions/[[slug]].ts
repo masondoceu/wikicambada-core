@@ -1,4 +1,4 @@
-import { requireAccessUser } from '../../_lib/access'
+import { displayNameForUser, requireAccessUser } from '../../_lib/access'
 import { globalSettingEnabled, hasDb, normalizeSlug, restorePageRevision, type Env } from '../../_lib/d1'
 import { error, json } from '../../_lib/response'
 
@@ -24,7 +24,7 @@ export async function onRequestPost({ request, env, params }: Context) {
     return error('Invalid payload', 400)
   }
 
-  const page = await restorePageRevision(env, slug, revisionNumber, user.email, user.name, summary, input.expectedRevisionId)
+  const page = await restorePageRevision(env, slug, revisionNumber, user.email, displayNameForUser(user), summary, input.expectedRevisionId)
   if (!page) return error('Revision not found', 404)
 
   return json({ ok: true, page })
